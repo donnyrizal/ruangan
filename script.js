@@ -319,7 +319,7 @@ function renderGrid() {
   displayRooms.forEach((room) => {
     const th = document.createElement("th");
     th.className =
-      "p-4 min-w-[140px] text-center text-sm font-semibold text-gray-700 border-r border-gray-100 bg-gray-50/50";
+      "p-4 min-w-[140px] text-center text-sm font-semibold text-gray-700 border-r border-gray-100 bg-gray-50";
     th.innerText = room;
     headerRow.appendChild(th);
   });
