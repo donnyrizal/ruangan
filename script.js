@@ -114,8 +114,19 @@ document.addEventListener("DOMContentLoaded", async () => {
       clearBtn: true,
     });
     dateEl.addEventListener("changeDate", (e) => {
-      currentFilterDate =
-        e.detail && e.detail.date ? e.detail.date : new Date(dateEl.value);
+      if (e.detail && e.detail.date) {
+        currentFilterDate = e.detail.date;
+      } else if (dateEl.value) {
+        // Parse dd/mm/yyyy manually since new Date() doesn't support it
+        const [dd, mm, yyyy] = dateEl.value.split("/").map(Number);
+        if (dd && mm && yyyy) {
+          currentFilterDate = new Date(yyyy, mm - 1, dd);
+        } else {
+          currentFilterDate = getServerTime();
+        }
+      } else {
+        currentFilterDate = getServerTime();
+      }
       renderGrid();
     });
   }
@@ -171,17 +182,20 @@ function openModal(booking) {
   document.getElementById("modal-purpose").innerText = booking.purpose;
   const lampiranEl = document.getElementById("modal-lampiran");
   if (lampiranEl) {
-    // STRICT CHECK: Ensure attachment exists, is not empty, and is not just a dash "-"
-    const hasAttachment =
-      booking.attachment &&
-      booking.attachment.trim().length > 0 &&
-      booking.attachment.trim() !== "-";
+    // Try to get a valid URL from either upload or attachment field
+    let url = "";
+    const rawUpload = (booking.upload || "").trim();
+    const rawAttachment = (booking.attachment || "").trim();
 
-    if (hasAttachment) {
-      // --- RENDER CARD (Only if valid) ---
-      let url = booking.upload.trim();
-      if (!url.startsWith("http")) url = "http://" + url;
-      const displayUrl = booking.attachment.replace(/^https?:\/\//, "");
+    // Check both fields for valid URL
+    const candidates = [rawUpload, rawAttachment].filter(v => v && v !== "-");
+    const hasValidUrl = candidates.some(v => v.startsWith("http"));
+
+    if (hasValidUrl) {
+      // Use first valid URL found
+      url = candidates.find(v => v.startsWith("http")) || candidates[0];
+      if (!url.startsWith("http")) url = "https://" + url;
+      const displayUrl = url.replace(/^https?:\/\//, "");
 
       lampiranEl.innerHTML = `
         <a href="${url}" target="_blank" class="group flex items-center gap-3 p-3 w-full rounded-xl border border-gray-200 bg-white hover:border-indigo-300 hover:shadow-sm hover:bg-indigo-50/30 transition-all duration-200 decoration-0">
@@ -249,16 +263,18 @@ function fetchData(manualReset = false) {
     header: true,
     skipEmptyLines: true,
     complete: function (results) {
-      processData(results.data, manualReset);
+      processData(results.data);
       if (loader) loader.classList.add("hidden");
     },
     error: function (err) {
-      console.error("Error:", err);
+      console.error("Error fetching schedule data:", err);
       if (loader) loader.classList.add("hidden");
+      const errorEl = document.getElementById("dataError");
+      if (errorEl) errorEl.classList.remove("hidden");
     },
   });
 }
-function processData(data, preventAutoJump = false) {
+function processData(data) {
   allBookings = [];
   let foundRooms = new Set();
   let firstDateFound = null;
@@ -335,37 +351,39 @@ function renderGrid() {
       const td = document.createElement("td");
       td.className =
         "p-1 border-r border-gray-100 border-b border-gray-100 relative h-16 align-top";
-      const booking = allBookings.find((b) => {
+      const slotBookings = allBookings.filter((b) => {
         if (b.room !== room) return false;
-        if (!isSameDay(b.start, currentFilterDate)) return false;
+        const hours = getBookingActiveHours(b, currentFilterDate);
+        if (!hours) return false;
         const slotStart = h;
         const slotEnd = h + 1;
-        const bStartH = b.start.getHours() + b.start.getMinutes() / 60;
-        const bEndH = b.end.getHours() + b.end.getMinutes() / 60;
-        return bStartH < slotEnd && bEndH > slotStart;
+        return hours.startHour < slotEnd && hours.endHour > slotStart;
       });
-      if (booking) {
-        if (!countedBookings.has(booking)) {
-          dailyBookingCount++;
-          countedBookings.add(booking);
-        }
-        activeRoomsToday.add(room);
-        const isStart =
-          booking.start.getHours() === h ||
-          (booking.start.getHours() < h && h === START_HOUR);
-        if (isStart || booking.start.getHours() < h) {
-          const colorStyles = getBookingColor(booking.user);
-          const div = document.createElement("div");
-          div.className = `w-full h-full rounded ${colorStyles.bg} border-l-4 ${colorStyles.border} p-2 cursor-pointer ${colorStyles.hover} transition-all shadow-sm`;
-          if (isStart) {
-            div.classList.add("animate-pop");
-            div.innerHTML = `<p class="text-[10px] font-bold ${colorStyles.text} leading-tight truncate">${booking.user}</p><p class="text-[9px] ${colorStyles.subtext} truncate mt-0.5">${booking.purpose}</p>`;
-          } else {
-            div.classList.add("opacity-50", "border-l-0");
+      if (slotBookings.length > 0) {
+        slotBookings.forEach((booking) => {
+          if (!countedBookings.has(booking)) {
+            dailyBookingCount++;
+            countedBookings.add(booking);
           }
-          div.onclick = () => openModal(booking);
-          td.appendChild(div);
-        }
+          activeRoomsToday.add(room);
+          const hours = getBookingActiveHours(booking, currentFilterDate);
+          const isStart =
+            hours && Math.floor(hours.startHour) === h ||
+            (hours && hours.startHour < h && h === START_HOUR);
+          if (isStart || (hours && hours.startHour < h)) {
+            const colorStyles = getBookingColor(booking.user);
+            const div = document.createElement("div");
+            div.className = `w-full h-full rounded ${colorStyles.bg} border-l-4 ${colorStyles.border} p-2 cursor-pointer ${colorStyles.hover} transition-all shadow-sm mb-1`;
+            if (isStart) {
+              div.classList.add("animate-pop");
+              div.innerHTML = `<p class="text-[10px] font-bold ${colorStyles.text} leading-tight truncate">${booking.user}</p><p class="text-[9px] ${colorStyles.subtext} truncate mt-0.5">${booking.purpose}</p>`;
+            } else {
+              div.classList.add("opacity-50", "border-l-0");
+            }
+            div.onclick = () => openModal(booking);
+            td.appendChild(div);
+          }
+        });
       } else {
         const empty = document.createElement("div");
         empty.className =
@@ -393,7 +411,8 @@ function renderList(searchQuery = "") {
   container.classList.remove("hidden");
   const now = getServerTime();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  let upcomingBookings = allBookings.filter((b) => b.start >= todayStart);
+  // Show bookings that end on or after today (so active multi-day bookings still show)
+  let upcomingBookings = allBookings.filter((b) => b.end >= todayStart);
   upcomingBookings.sort((a, b) => a.start - b.start);
   if (searchQuery.trim() !== "") {
     const term = searchQuery.toLowerCase();
@@ -406,12 +425,21 @@ function renderList(searchQuery = "") {
           year: "numeric",
         })
         .toLowerCase();
+      const endDateStr = b.end
+        .toLocaleDateString("id-ID", {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        })
+        .toLowerCase();
       return (
         b.user.toLowerCase().includes(term) ||
         b.room.toLowerCase().includes(term) ||
         b.purpose.toLowerCase().includes(term) ||
         b.org.toLowerCase().includes(term) ||
-        dateStr.includes(term)
+        dateStr.includes(term) ||
+        endDateStr.includes(term)
       );
     });
   }
@@ -432,12 +460,28 @@ function renderList(searchQuery = "") {
   }
   const grouped = {};
   upcomingBookings.forEach((b) => {
-    const dateKey = b.start.toLocaleDateString("id-ID", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
+    // For multi-day bookings, show the date span in header
+    let dateKey;
+    if (isSameDay(b.start, b.end)) {
+      dateKey = b.start.toLocaleDateString("id-ID", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      });
+    } else {
+      const startStr = b.start.toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+      const endStr = b.end.toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      });
+      dateKey = `${startStr} - ${endStr}`;
+    }
     if (!grouped[dateKey]) grouped[dateKey] = [];
     grouped[dateKey].push(b);
   });
@@ -456,16 +500,22 @@ function renderList(searchQuery = "") {
       const card = document.createElement("div");
       card.className = `booking-card bg-white p-4 rounded-xl border border-gray-100 shadow-sm flex flex-col md:flex-row gap-4 items-start md:items-center ${color.hover} transition-all`;
 
+      const isMultiDay = !isSameDay(b.start, b.end);
+      const timeDisplay = isMultiDay
+        ? `<p class="text-xs font-bold text-gray-800">${formatTime(b.start)} s.d.</p><p class="text-xs font-bold text-gray-800">${formatTime(b.end)}</p>`
+        : `<p class="text-sm font-bold text-gray-800">${formatTime(b.start)} - ${formatTime(b.end)}</p>`;
+
       card.innerHTML = `
-            <div class="flex-shrink-0 w-full md:w-32 bg-gray-50 rounded-lg p-2 text-center border border-gray-100">
-                <p class="text-xs font-bold text-gray-400">Pukul</p>
-                <p class="text-sm font-bold text-gray-800">${formatTime(b.start)} - ${formatTime(b.end)}</p>
+            <div class="flex-shrink-0 w-full md:w-36 bg-gray-50 rounded-lg p-2 text-center border border-gray-100">
+                <p class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">${isMultiDay ? "Multi-Hari" : "Pukul"}</p>
+                ${timeDisplay}
             </div>
             <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-2 mb-1">
                     <span class="inline-flex items-center rounded-md bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-700/10 whitespace-normal text-left h-fit">
                        ${b.room}
                     </span>
+                    ${isMultiDay ? '<span class="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20">Peminjaman Berhari-hari</span>' : ''}
                 </div>
                 <h4 class="font-bold text-gray-900 text-sm md:text-base break-words leading-tight mb-1">Kegiatan: ${b.purpose}</h4>
                 <p class="text-sm text-gray-500 truncate mt-1">Dipinjam oleh: <span class="font-semibold text-gray-700">${b.user}</span></p>
@@ -486,10 +536,23 @@ function parseDateTime(dateStr) {
     if (!dateStr) return null;
     const [datePart, timePart] = dateStr.split(" ");
     if (!timePart) return null;
-    const [mm, dd, yyyy] = datePart.split("/").map(Number);
+    const [first, second, yyyy] = datePart.split("/").map(Number);
     const [hh, min, ss] = timePart.split(":").map(Number);
+
+    // Auto-detect format: if first > 12, assume DD/MM/YYYY; else assume M/D/YYYY
+    let mm, dd;
+    if (first > 12) {
+      // DD/MM/YYYY format (e.g., 20/5/2026 = May 20)
+      dd = first;
+      mm = second;
+    } else {
+      // M/D/YYYY format (e.g., 5/20/2026 = May 20, or 12/5/2026 = Dec 5)
+      mm = first;
+      dd = second;
+    }
     return new Date(yyyy, mm - 1, dd, hh, min, ss || 0);
   } catch (e) {
+    console.error("Date parse error:", e);
     return null;
   }
 }
@@ -499,6 +562,50 @@ function isSameDay(d1, d2) {
     d1.getMonth() === d2.getMonth() &&
     d1.getDate() === d2.getDate()
   );
+}
+
+// Check if a booking is active on a specific date, and return its active hours for that day
+function getBookingActiveHours(booking, targetDate) {
+  const startDate = new Date(booking.start);
+  startDate.setHours(0, 0, 0, 0);
+  const endDate = new Date(booking.end);
+  endDate.setHours(0, 0, 0, 0);
+  const target = new Date(targetDate);
+  target.setHours(0, 0, 0, 0);
+
+  if (target < startDate || target > endDate) {
+    return null; // Booking not active on this date
+  }
+
+  if (isSameDay(booking.start, targetDate) && isSameDay(booking.end, targetDate)) {
+    // Same-day booking
+    return {
+      startHour: booking.start.getHours() + booking.start.getMinutes() / 60,
+      endHour: booking.end.getHours() + booking.end.getMinutes() / 60,
+    };
+  }
+
+  if (isSameDay(booking.start, targetDate)) {
+    // First day of multi-day booking
+    return {
+      startHour: booking.start.getHours() + booking.start.getMinutes() / 60,
+      endHour: 24, // Run to end of day
+    };
+  }
+
+  if (isSameDay(booking.end, targetDate)) {
+    // Last day of multi-day booking
+    return {
+      startHour: START_HOUR, // Start from beginning of day (or 6 AM)
+      endHour: booking.end.getHours() + booking.end.getMinutes() / 60,
+    };
+  }
+
+  // Middle day(s) of multi-day booking
+  return {
+    startHour: START_HOUR,
+    endHour: 24,
+  };
 }
 function formatTime(date) {
   return date.toLocaleTimeString("id-ID", {

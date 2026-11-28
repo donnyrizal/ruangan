@@ -96,6 +96,16 @@
             Loading Schedules...
           </p>
         </div>
+        <div id="dataError" class="hidden flex flex-col items-center justify-center py-20 text-center">
+          <div class="bg-red-50 p-4 rounded-full mb-3 text-red-600">
+            <i class="ph-bold ph-warning text-3xl"></i>
+          </div>
+          <h3 class="text-base font-bold text-gray-900 mb-1">Gagal Memuat Jadwal</h3>
+          <p class="text-sm text-gray-500 max-w-sm mb-4">Pastikan koneksi internet aktif dan Google Sheet dapat diakses.</p>
+          <button onclick="fetchData(true)" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors">
+            Coba Lagi
+          </button>
+        </div>
         <div id="listContainer" class="space-y-8 hidden"></div>
         <div id="emptyState" class="hidden flex flex-col items-center justify-center py-20 text-center">
           <div class="bg-white p-4 rounded-full shadow-sm mb-4">
