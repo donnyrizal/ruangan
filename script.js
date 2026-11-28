@@ -283,6 +283,10 @@ function processData(data) {
     const rawEnd = row["Tanggal Pengembalian"];
     const roomRaw = row["Ruangan"];
     if (rawStart && rawEnd && roomRaw) {
+      // Strict filter: only show bookings with Status = "Disetujui"
+      const status = (row["Status"] || "").trim();
+      if (status !== "Disetujui") return;
+
       const startObj = parseDateTime(rawStart);
       const endObj = parseDateTime(rawEnd);
       if (startObj && endObj) {
