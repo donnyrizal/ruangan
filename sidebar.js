@@ -167,6 +167,11 @@ const sidebarHTML = `
             List Peminjaman
         </a>
 
+        <a href="${root === "./" ? "./queue" : "../queue"}" class="sidebar-link flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors">
+            <i class="ph-bold ph-queue text-lg"></i>
+            Antrian
+        </a>
+
         <a href="${root === "./" ? "./form" : "../form"}" class="sidebar-link flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors">
             <i class="ph-bold ph-table text-lg"></i>
             Form Peminjaman
@@ -205,9 +210,14 @@ function renderSidebar() {
       } // Sidebar Link
     } else if (linkHref.includes("form") && currentPath.includes("form")) {
       isActive = true;
-    } else if (linkHref.includes("schedules") && currentPath.includes("schedules")) {
+    } else if (
+      linkHref.includes("schedules") &&
+      currentPath.includes("schedules")
+    ) {
       isActive = true;
     } else if (linkHref.includes("jadwal") && currentPath.includes("jadwal")) {
+      isActive = true;
+    } else if (linkHref.includes("queue") && currentPath.includes("queue")) {
       isActive = true;
     }
     if (isActive) {
