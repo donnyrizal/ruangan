@@ -1,5 +1,5 @@
 const path = window.location.pathname;
-const subPages = ["/form", "/schedules", "/jadwal"];
+const subPages = ["/form", "/schedules", "/jadwal", "/queue"];
 const isSubPage =
   subPages.some((page) => path.includes(page)) && !path.endsWith("ruangan/");
 const root = isSubPage ? "../" : "./";
