@@ -248,7 +248,6 @@
   <script>
     // Queue page specific state
     let currentQueueFilter = 'all';
-    let queueBookings = [];
 
     function setQueueFilter(filter) {
       currentQueueFilter = filter;
@@ -398,39 +397,10 @@
     // Override processData to also populate queueBookings
     const originalProcessData = processData;
     window.processData = function(data) {
-      // Call original to populate allBookings for Disetujui
+      // Call original to populate allBookings and queueBookings
       originalProcessData(data);
 
-      // Also populate queueBookings with Menunggu and Ditolak
-      queueBookings = [];
-      data.forEach((row) => {
-        const rawStart = row["Tanggal Pinjam"];
-        const rawEnd = row["Tanggal Pengembalian"];
-        const roomRaw = row["Ruangan"];
-        const status = (row["Status"] || "Menunggu").trim();
-        if (rawStart && rawEnd && roomRaw && (status === "Menunggu" || status === "Ditolak")) {
-          const startObj = parseDateTime(rawStart);
-          const endObj = parseDateTime(rawEnd);
-          if (startObj && endObj) {
-            const separateRooms = roomRaw.split(/,|\n| dan |&/i).map((r) => r.trim()).filter((r) => r.length > 0);
-            separateRooms.forEach((singleRoomName) => {
-              queueBookings.push({
-                start: startObj,
-                end: endObj,
-                room: singleRoomName,
-                user: row["Nama Lengkap"] || "Unknown",
-                purpose: row["Keperluan"] || "-",
-                org: row["Unit/UKM/Dosen"] || "-",
-                attachment: row["Lampiran"] || "-",
-                upload: row["File Unggahan"] || "-",
-                status: status
-              });
-            });
-          }
-        }
-      });
-
-      // Update stats
+      // Update stats (queueBookings already populated by script.js)
       const total = queueBookings.length;
       const waiting = queueBookings.filter(b => (b.status || "").trim() === "Menunggu").length;
       const rejected = queueBookings.filter(b => (b.status || "").trim() === "Ditolak").length;
