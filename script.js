@@ -99,6 +99,7 @@ function getBookingColor(name) {
 }
 let clockIntervalId = null;
 let allBookings = [];
+let queueBookings = [];
 let displayRooms = [];
 let currentFilterDate = new Date();
 let serverTimeOffset = 0;
@@ -261,6 +262,7 @@ function fetchData(manualReset = false) {
     currentFilterDate = now;
     if (datepickerInstance) datepickerInstance.setDate(now);
   }
+  updateSidebarWaitingBadge();
   Papa.parse(SHEET_URL, {
     download: true,
     header: true,
@@ -279,17 +281,15 @@ function fetchData(manualReset = false) {
 }
 function processData(data) {
   allBookings = [];
+  queueBookings = [];
   let foundRooms = new Set();
   let firstDateFound = null;
   data.forEach((row) => {
     const rawStart = row["Tanggal Pinjam"];
     const rawEnd = row["Tanggal Pengembalian"];
     const roomRaw = row["Ruangan"];
+    const status = (row["Status"] || "Menunggu").trim();
     if (rawStart && rawEnd && roomRaw) {
-      // Strict filter: only show bookings with Status = "Disetujui"
-      const status = (row["Status"] || "").trim();
-      if (status !== "Disetujui") return;
-
       const startObj = parseDateTime(rawStart);
       const endObj = parseDateTime(rawEnd);
       if (startObj && endObj) {
@@ -300,16 +300,33 @@ function processData(data) {
           .filter((r) => r.length > 0);
         separateRooms.forEach((singleRoomName) => {
           foundRooms.add(singleRoomName);
-          allBookings.push({
-            start: startObj,
-            end: endObj,
-            room: singleRoomName,
-            user: row["Nama Lengkap"] || "Unknown",
-            purpose: row["Keperluan"] || "-",
-            org: row["Unit/UKM/Dosen"] || "-",
-            attachment: row["Lampiran"] || "-",
-            upload: row["File Unggahan"] || "-",
-          });
+          // For Disetujui - add to allBookings
+          if (status === "Disetujui") {
+            allBookings.push({
+              start: startObj,
+              end: endObj,
+              room: singleRoomName,
+              user: row["Nama Lengkap"] || "Unknown",
+              purpose: row["Keperluan"] || "-",
+              org: row["Unit/UKM/Dosen"] || "-",
+              attachment: row["Lampiran"] || "-",
+              upload: row["File Unggahan"] || "-",
+            });
+          }
+          // For Menunggu and Ditolak - add to queueBookings
+          if (status === "Menunggu" || status === "Ditolak") {
+            queueBookings.push({
+              start: startObj,
+              end: endObj,
+              room: singleRoomName,
+              user: row["Nama Lengkap"] || "Unknown",
+              purpose: row["Keperluan"] || "-",
+              org: row["Unit/UKM/Dosen"] || "-",
+              attachment: row["Lampiran"] || "-",
+              upload: row["File Unggahan"] || "-",
+              status: status
+            });
+          }
         });
       }
     }
@@ -325,6 +342,7 @@ function processData(data) {
   } else if (document.getElementById("listContainer")) {
     renderList();
   }
+  updateSidebarWaitingBadge();
 }
 function renderGrid() {
   const gridBody = document.getElementById("gridBody");
@@ -409,6 +427,7 @@ function renderGrid() {
       emptyState.classList.remove("hidden");
     else emptyState.classList.add("hidden");
   }
+  updateSidebarWaitingBadge();
 }
 function renderList(searchQuery = "") {
   const container = document.getElementById("listContainer");
@@ -607,4 +626,16 @@ function formatTime(date) {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function updateSidebarWaitingBadge() {
+  const sidebarBadge = document.getElementById("sidebarWaitingCount");
+  if (!sidebarBadge) return;
+  const waiting = queueBookings.filter(b => (b.status || "").trim() === "Menunggu").length;
+  if (waiting > 0) {
+    sidebarBadge.classList.remove("hidden");
+    sidebarBadge.innerText = waiting;
+  } else {
+    sidebarBadge.classList.add("hidden");
+  }
 }
