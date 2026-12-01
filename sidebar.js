@@ -170,6 +170,7 @@ const sidebarHTML = `
         <a href="${root === "./" ? "./queue" : "../queue"}" class="sidebar-link flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors">
             <i class="ph-bold ph-queue text-lg"></i>
             Antrian
+            <span id="sidebarWaitingCount" class="hidden ml-auto h-5 w-5 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center">0</span>
         </a>
 
         <a href="${root === "./" ? "./form" : "../form"}" class="sidebar-link flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors">
