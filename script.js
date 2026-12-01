@@ -105,37 +105,40 @@ let serverTimeOffset = 0;
 let datepickerInstance = null;
 
 document.addEventListener("DOMContentLoaded", async () => {
-  const dateEl = document.getElementById("dateFilter");
-  if (dateEl) {
-    datepickerInstance = new Datepicker(dateEl, {
-      autohide: true,
-      format: "dd/mm/yyyy",
-      todayBtn: true,
-      clearBtn: true,
-    });
-    dateEl.addEventListener("changeDate", (e) => {
-      if (e.detail && e.detail.date) {
-        currentFilterDate = e.detail.date;
-      } else if (dateEl.value) {
-        // Parse dd/mm/yyyy manually since new Date() doesn't support it
-        const [dd, mm, yyyy] = dateEl.value.split("/").map(Number);
-        if (dd && mm && yyyy) {
-          currentFilterDate = new Date(yyyy, mm - 1, dd);
+  const isQueuePage = window.location.pathname.includes("/queue");
+
+  if (!isQueuePage) {
+    const dateEl = document.getElementById("dateFilter");
+    if (dateEl) {
+      datepickerInstance = new Datepicker(dateEl, {
+        autohide: true,
+        format: "dd/mm/yyyy",
+        todayBtn: true,
+        clearBtn: true,
+      });
+      dateEl.addEventListener("changeDate", (e) => {
+        if (e.detail && e.detail.date) {
+          currentFilterDate = e.detail.date;
+        } else if (dateEl.value) {
+          const [dd, mm, yyyy] = dateEl.value.split("/").map(Number);
+          if (dd && mm && yyyy) {
+            currentFilterDate = new Date(yyyy, mm - 1, dd);
+          } else {
+            currentFilterDate = getServerTime();
+          }
         } else {
           currentFilterDate = getServerTime();
         }
-      } else {
-        currentFilterDate = getServerTime();
-      }
-      renderGrid();
-    });
+        renderGrid();
+      });
+    }
+    await syncServerTime();
+    fetchData();
+  } else {
+    await syncServerTime();
   }
-  await syncServerTime();
+
   if (document.getElementById("clockDisplay")) startClock();
-  const serverNow = getServerTime();
-  currentFilterDate = serverNow;
-  if (datepickerInstance) datepickerInstance.setDate(serverNow);
-  fetchData();
 });
 function startClock() {
   if (clockIntervalId) clearInterval(clockIntervalId);
@@ -540,20 +543,8 @@ function parseDateTime(dateStr) {
     if (!dateStr) return null;
     const [datePart, timePart] = dateStr.split(" ");
     if (!timePart) return null;
-    const [first, second, yyyy] = datePart.split("/").map(Number);
+    const [mm, dd, yyyy] = datePart.split("/").map(Number);
     const [hh, min, ss] = timePart.split(":").map(Number);
-
-    // Auto-detect format: if first > 12, assume DD/MM/YYYY; else assume M/D/YYYY
-    let mm, dd;
-    if (first > 12) {
-      // DD/MM/YYYY format (e.g., 20/5/2026 = May 20)
-      dd = first;
-      mm = second;
-    } else {
-      // M/D/YYYY format (e.g., 5/20/2026 = May 20, or 12/5/2026 = Dec 5)
-      mm = first;
-      dd = second;
-    }
     return new Date(yyyy, mm - 1, dd, hh, min, ss || 0);
   } catch (e) {
     console.error("Date parse error:", e);
